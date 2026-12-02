@@ -21,12 +21,12 @@ tags:
 This card describes the corpus that trained [Chime-SMS-2M](https://huggingface.co/lukeslp/chime-sms-2m).
 The text is not redistributed. `python -m model.corpus --preset v3` from the
 [pipeline repository](https://github.com/lukeslp/chime-pipeline) rebuilds it from the pinned
-upstream versions below, and `model/licenses.md` there records each source's licence as read on
-the date it was checked. By Luke Steuber.
+upstream versions below, and `model/licenses.md` there records each source's license as read on
+the date it was checked.
 
 ## Sources
 
-| Source | Written by | Licence | Pinned version | Taken |
+| Source | Written by | License | Pinned version | Taken |
 | --- | --- | --- | --- | --- |
 | NUS SMS Corpus, English portion | people (volunteers' real text messages, 2003 to 2015, mostly Singapore) | CC BY 4.0 | release 2015.03.09, GitHub mirror commit `bf0a365` | every `en` message's text, with the release's own redaction tags removed |
 | Taskmaster-1, written self-dialogs | people (crowd workers typing both sides of a task dialogue) | CC BY 4.0 | commit `d92cb6a` (2024-03-19) | `USER` utterances of `self-dialogs.json` |
@@ -34,7 +34,7 @@ the date it was checked. By Luke Steuber.
 | Taskmaster-3 (TicketTalk) self dialogs | people (crowd workers, one movie-ticketing task) | CC BY 4.0 | commit `d92cb6a` | `user` utterances |
 | SODA | a language model (GPT-3.5 dialogues from commonsense triples) | CC BY 4.0 | revision `fdc848a` (2023-01-04) | every turn of `dialogue` in train, valid and test |
 
-Refused on review: anything with a NonCommercial clause, an unclear licence or no licence, and
+Refused on review: anything with a NonCommercial clause, an unclear license or no license, and
 anything written by a model but offered as human text. Assistant turns of OASST2 and the ticketing
 agent's turns of Taskmaster-3 are not used.
 
@@ -81,7 +81,7 @@ half the weight.
   635 train lines (0.008%) keep Chinese or mojibake characters, and one mojibake token took a
   vocabulary slot.
 - The filter removes text that looks sensitive; it does not prove the source text is anonymous.
-  The NUS release's own redaction tags are honoured.
+  The NUS release's own redaction tags are honored.
 
 ## Intended use
 

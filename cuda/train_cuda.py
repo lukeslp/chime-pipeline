@@ -1,4 +1,4 @@
-"""Bounded private Hugging Face training runner. Author: Luke Steuber.
+"""Bounded private Hugging Face training runner.
 
 Run only from a verified package produced by prepare_cuda_training.py.
 CUDA floating-point trajectories are not claimed identical to MLX.
@@ -36,13 +36,22 @@ def write_json(path, value):
 
 def verify_package(root):
     manifest = json.loads((root / 'manifest.json').read_text())
-    assert manifest['schema'] == 'localtype-cuda-input-v1' and manifest['private']
+    if manifest['schema'] != 'localtype-cuda-input-v1' or manifest['private'] is not True:
+        raise ValueError('A private localtype-cuda-input-v1 package is required')
     for name, entry in manifest['files'].items():
         path = root / name
-        assert path.resolve().is_relative_to(root.resolve())
-        assert path.stat().st_size == entry['bytes'] and sha(path) == entry['sha256'], name
-    assert not list((root / 'data').glob('test.*'))
+        if not path.resolve().is_relative_to(root.resolve()):
+            raise ValueError(f'Package path escapes input root: {name}')
+        if path.stat().st_size != entry['bytes'] or sha(path) != entry['sha256']:
+            raise ValueError(f'Package file does not match manifest: {name}')
+    if list((root / 'data').glob('test.*')):
+        raise ValueError('Package must not contain test splits')
     return sha(root / 'manifest.json')
+
+
+def require_private_destination(api, repo):
+    if api.repo_info(repo, repo_type='dataset').private is not True:
+        raise ValueError('Output must remain private')
 
 
 def lr_at(step, cfg):
@@ -139,17 +148,20 @@ def main():
     p.add_argument('--prefix', required=True)
     p.add_argument('--resume', type=Path)
     a = p.parse_args()
-    assert not a.out.exists(), 'A new output directory is required'
-    a.out.mkdir(parents=True)
-    from huggingface_hub import HfApi
-    api = HfApi()
-    assert api.repo_info(a.repo, repo_type='dataset').private, 'Output must remain private'
+    if a.out.exists() or a.out.is_symlink():
+        raise FileExistsError('A new output directory is required')
     manifest_sha = verify_package(a.package)
     data = a.package / 'data'
     cfg = json.loads((data / 'config.json').read_text())
-    assert (cfg['max_steps'], cfg['batch_size'], cfg['max_len'], cfg['params']) == (102195, 256, 64, 2025114)
-    assert cfg['oversample'] == dict(nus=8, taskmaster=8, oasst2=8, taskmaster3=1)
+    if (cfg['max_steps'], cfg['batch_size'], cfg['max_len'], cfg['params']) != (102195, 256, 64, 2025114):
+        raise ValueError('Package configuration does not match the reference run')
+    if cfg['oversample'] != dict(nus=8, taskmaster=8, oasst2=8, taskmaster3=1):
+        raise ValueError('Package oversampling does not match the reference run')
     cfg.update(backend='torch-cuda-float32', schedule_total_steps=102195, input_manifest_sha256=manifest_sha)
+    from huggingface_hub import HfApi
+    api = HfApi()
+    require_private_destination(api, a.repo)
+    a.out.mkdir(parents=True)
     write_json(a.out / 'config.json', cfg)
     started = time.monotonic()
     def event(kind, **values):
@@ -159,6 +171,7 @@ def main():
         with (a.out / 'train.jsonl').open('a') as f:
             f.write(line + '\n')
     def upload():
+        require_private_destination(api, a.repo)
         files = {f.name: sha(f) for f in a.out.iterdir() if f.is_file() and f.name != 'checksums.json'}
         write_json(a.out / 'checksums.json', files)
         api.upload_folder(repo_id=a.repo, repo_type='dataset', folder_path=a.out,

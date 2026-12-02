@@ -1,11 +1,15 @@
-"""Synthetic CPU checks for the x8 source review. Author: Luke Steuber.
+"""Synthetic CPU checks for the x8 source review.
 
 Run from the prepared source root. No data bundle, network or CUDA is used.
 These checks require NumPy, PyTorch and safetensors; nothing is silently skipped.
 """
+import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import numpy as np
 import torch
@@ -13,7 +17,146 @@ from safetensors.torch import load_file, save_file
 
 import cifg_data as data
 from cifg_torch import CIFGLM, MLXAdamW, loss_fn
-from train_cuda import lr_at
+from train_cuda import lr_at, main, require_private_destination, sha, verify_package
+
+
+class RunnerGuardChecks(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.package = self.root / 'package'
+        (self.package / 'data').mkdir(parents=True)
+        self.config = dict(max_steps=102195, batch_size=256, max_len=64, params=2025114,
+                           oversample=dict(nus=8, taskmaster=8, oasst2=8, taskmaster3=1))
+        self.write_package()
+        self.out = self.root / 'outputs' / 'run'
+        self.api = Mock()
+        self.api.repo_info.return_value = SimpleNamespace(private=True)
+
+    def write_package(self):
+        path = self.package / 'data' / 'config.json'
+        path.write_text(json.dumps(self.config))
+        self.manifest = dict(schema='localtype-cuda-input-v1', private=True,
+                             files={'data/config.json': dict(bytes=path.stat().st_size, sha256=sha(path))})
+        self.write_manifest()
+
+    def write_manifest(self):
+        (self.package / 'manifest.json').write_text(json.dumps(self.manifest))
+
+    def run_main(self):
+        args = ['train_cuda.py', '--package', str(self.package), '--out', str(self.out),
+                '--mode', 'smoke', '--repo', 'example/private', '--prefix', 'new-run']
+        hub = SimpleNamespace(HfApi=Mock(return_value=self.api))
+        with patch.object(sys, 'argv', args), patch.dict(sys.modules, huggingface_hub=hub):
+            main()
+
+    def test_valid_package(self):
+        self.assertEqual(verify_package(self.package), sha(self.package / 'manifest.json'))
+
+    def test_manifest_schema_and_privacy(self):
+        for key, value in [('schema', 'unknown'), ('private', False), ('private', 'true')]:
+            with self.subTest(key=key, value=value):
+                self.write_package()
+                self.manifest[key] = value
+                self.write_manifest()
+                with self.assertRaises(ValueError):
+                    verify_package(self.package)
+
+    def test_file_size_and_hash(self):
+        path = self.package / 'data' / 'config.json'
+        original = path.read_bytes()
+        for content in [original + b' ', b'X' * len(original)]:
+            with self.subTest(size=len(content)):
+                path.write_bytes(content)
+                with self.assertRaises(ValueError):
+                    verify_package(self.package)
+
+    def test_paths_cannot_escape_package(self):
+        outside = self.root / 'outside'
+        outside.write_text('synthetic')
+        (self.package / 'link').symlink_to(outside)
+        for name in ['../outside', str(outside), 'link']:
+            with self.subTest(name=name):
+                self.manifest['files'] = {name: dict(bytes=outside.stat().st_size, sha256=sha(outside))}
+                self.write_manifest()
+                with self.assertRaises(ValueError):
+                    verify_package(self.package)
+
+    def test_test_split_rejected(self):
+        (self.package / 'data' / 'test.tokens.npy').write_bytes(b'')
+        with self.assertRaises(ValueError):
+            verify_package(self.package)
+
+    def test_privacy_is_checked_each_time(self):
+        require_private_destination(self.api, 'example/private')
+        self.api.repo_info.return_value.private = False
+        with self.assertRaises(ValueError):
+            require_private_destination(self.api, 'example/private')
+        self.assertEqual(self.api.repo_info.call_count, 2)
+        self.api.upload_folder.assert_not_called()
+
+    def test_existing_output_rejected(self):
+        self.out.mkdir(parents=True)
+        marker = self.out / 'keep.txt'
+        marker.write_text('keep')
+        with self.assertRaises(FileExistsError):
+            self.run_main()
+        self.assertEqual(marker.read_text(), 'keep')
+        self.api.repo_info.assert_not_called()
+
+    def test_dangling_output_symlink_rejected(self):
+        self.out.parent.mkdir(parents=True)
+        self.out.symlink_to(self.root / 'missing', target_is_directory=True)
+        with self.assertRaises(FileExistsError):
+            self.run_main()
+
+    def test_invalid_package_creates_no_outputs(self):
+        self.manifest['private'] = False
+        self.write_manifest()
+        with self.assertRaises(ValueError):
+            self.run_main()
+        self.assertFalse(self.out.parent.exists())
+        self.api.repo_info.assert_not_called()
+
+    def test_invalid_config_creates_no_outputs(self):
+        for key, value in [('max_steps', 1), ('oversample', {})]:
+            with self.subTest(key=key):
+                original = self.config[key]
+                self.config[key] = value
+                self.write_package()
+                with self.assertRaises(ValueError):
+                    self.run_main()
+                self.config[key] = original
+                self.assertFalse(self.out.parent.exists())
+                self.api.repo_info.assert_not_called()
+
+    def test_public_destination_creates_no_outputs(self):
+        self.api.repo_info.return_value.private = False
+        with self.assertRaises(ValueError):
+            self.run_main()
+        self.assertFalse(self.out.parent.exists())
+        self.api.upload_folder.assert_not_called()
+
+    def test_privacy_lookup_failure_creates_no_outputs(self):
+        self.api.repo_info.side_effect = RuntimeError('lookup failed')
+        with self.assertRaises(RuntimeError):
+            self.run_main()
+        self.assertFalse(self.out.parent.exists())
+        self.api.upload_folder.assert_not_called()
+
+    def test_visibility_change_blocks_failure_upload(self):
+        self.api.repo_info.side_effect = [SimpleNamespace(private=True), SimpleNamespace(private=False)]
+        with patch('train_cuda.torch') as mocked_torch, patch('train_cuda.parity', side_effect=RuntimeError('stop')):
+            mocked_torch.__version__ = 'synthetic'
+            mocked_torch.version.cuda = 'synthetic'
+            mocked_torch.cuda.get_device_name.return_value = 'synthetic'
+            with self.assertRaisesRegex(ValueError, 'Output must remain private'):
+                self.run_main()
+        self.assertTrue(self.out.is_dir())
+        self.assertEqual(self.api.repo_info.call_count, 2)
+        self.api.upload_folder.assert_not_called()
+        self.assertFalse((self.out / 'checksums.json').exists())
 
 
 class SyntheticSourceChecks(unittest.TestCase):
