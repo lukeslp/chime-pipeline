@@ -26,7 +26,7 @@ The rule was fixed on November 14, 2026, before any line was chosen or scored.
 4. **Choice.** 1,000,000 lines by Gumbel top-k on those log-weights, and 1,000,000 drawn uniformly
    with the same seed (20261114) as the control.
 
-`choose` learned from 41,832 of my own sent messages. They are private and won't be released, so the
+`choose` learned from a private corpus of collected text messages. It is not published, so the
 published list can't be rebuilt. To run the filter on your own text, give `--messages` a file with one
 message per line. The script keeps that file, and the word counts it takes from it, under a folder
 named `localtype-eval` outside this repository, and refuses to run otherwise. The chosen list still
@@ -61,9 +61,9 @@ python model/curation/student.py choose --pool "$LOCALTYPE_MODEL_DATA/c4pool/poo
 
 ## What isn't here
 
-- My messages, and any count, weight or list made from them.
+- The message corpus, and any count, weight or list made from it.
 - The pool, the chosen lists, the ratings and the fitted regression.
-- The scripts that built the scoring sets. One of them reads a Messages database.
+- The scripts that built the scoring sets.
 - The step that packs the extra lines for the CUDA trainer.
 
 These four scripts are copies of the ones that ran, with private paths and references to private notes

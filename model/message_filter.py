@@ -1,4 +1,4 @@
-"""Chime retrain Stage 6: the owner's unscored messages steer which public sentences Chime trains on. Luke Steuber.
+"""Chime retrain Stage 6: a private corpus of collected text messages steers which public sentences Chime trains on. Luke Steuber.
 
 The rule was fixed on November 14, 2026, before any line was chosen; model/SELECTION.md has it. Three steps:
 
