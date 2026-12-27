@@ -10,9 +10,10 @@ Chime 2 has the same shape, vocabulary and tokenizer as the model described here
 this pipeline's corpus plus 1,340,659 English sentences from Tatoeba (CC BY 2.0 FR) and 1,000,000
 sentences from C4 web text (ODC-BY 1.0, with the Common Crawl terms of use). A filter built from my
 own sent text messages chose those C4 sentences: the messages only ranked public sentences, and
-none of their words are in the training text. The Tatoeba and C4 steps are not in this repository
-yet, and because the messages stay private, the C4 choice can't be repeated exactly. The rest of
-this README describes the October model, Chime-SMS-2M (Chime 1.1).
+none of their words are in the training text. The scripts that chose the Tatoeba and C4 lines
+are described in [`model/SELECTION.md`](model/SELECTION.md). Because the messages stay private, the C4
+choice can't be repeated exactly. The rest of this README describes the October model, Chime-SMS-2M
+(Chime 1.1).
 
 It goes from five licence-checked public text sources to an int8 model file:
 
@@ -96,8 +97,8 @@ checks build tiny CPU models and an independent NumPy optimizer reference; they 
 `provenance-mlx-package-manifest.json` and `cuda/provenance-package-manifest.json` are the manifests
 of the two private review trees this repository was published from, kept as they were written on
 2026-10-05 and 2026-10-07. They pin each tree's files by SHA-256, and the first names the source
-commit. Every source, test, config, word-list and provenance file here matches its digest byte for
-byte. The entries that do not match are the review trees' own `LICENSE-REVIEW.md` files, replaced
+commit. Every source, test, config, word-list and provenance file listed in them matches its digest byte
+for byte. The selection scripts and their tests came later and are in neither manifest. The entries that do not match are the review trees' own `LICENSE-REVIEW.md` files, replaced
 here by `LICENSE` and `NOTICE`, and the three READMEs, rewritten for publication. The manifests'
 `license_status` field records the review state at the time, not the present licence.
 `cuda/source_provenance.json` records the two portability edits to `cifg_data.py` and hashes the
