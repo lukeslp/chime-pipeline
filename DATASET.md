@@ -16,39 +16,42 @@ tags:
   - dialogue
 ---
 
-# Chime training corpus: a dataset card for a build recipe
+# Chime training corpus
 
-This card describes the corpus that trained [Chime-SMS-2M](https://huggingface.co/lukeslp/chime-sms-2m).
-The text is not redistributed. `python -m model.corpus --preset v3` from the
-[pipeline repository](https://github.com/lukeslp/chime-pipeline) rebuilds it from the pinned
-upstream versions below, and `model/licenses.md` there records each source's licence as read on
-the date it was checked. By Luke Steuber.
+By Luke Steuber
+
+I trained [Chime-SMS-2M](https://huggingface.co/lukeslp/chime-sms-2m) on English text from five
+public sources. I don't redistribute the text. To rebuild the corpus from the versions below,
+run `python -m model.corpus --preset v3` in the
+[pipeline repository](https://github.com/lukeslp/chime-pipeline).
+`model/licenses.md` records each source's license.
 
 ## Sources
 
-| Source | Written by | Licence | Pinned version | Taken |
+| Source | Written by | License | Pinned version | Text I used |
 | --- | --- | --- | --- | --- |
-| NUS SMS Corpus, English portion | people (volunteers' real text messages, 2003 to 2015, mostly Singapore) | CC BY 4.0 | release 2015.03.09, GitHub mirror commit `bf0a365` | every `en` message's text, with the release's own redaction tags removed |
-| Taskmaster-1, written self-dialogs | people (crowd workers typing both sides of a task dialogue) | CC BY 4.0 | commit `d92cb6a` (2024-03-19) | `USER` utterances of `self-dialogs.json` |
-| OpenAssistant Conversations 2 | people (volunteers writing requests to an assistant) | Apache-2.0 | revision `179dd21` (2024-01-11) | `prompter` turns, English, not synthetic, not deleted, review not failed |
-| Taskmaster-3 (TicketTalk) self dialogs | people (crowd workers, one movie-ticketing task) | CC BY 4.0 | commit `d92cb6a` | `user` utterances |
-| SODA | a language model (GPT-3.5 dialogues from commonsense triples) | CC BY 4.0 | revision `fdc848a` (2023-01-04) | every turn of `dialogue` in train, valid and test |
+| NUS SMS Corpus, English portion | Volunteers, mostly in Singapore, who donated real text messages from 2003 to 2015 | CC BY 4.0 | release 2015.03.09, GitHub mirror commit `bf0a365` | All `en` messages with the release's redaction tags removed |
+| Taskmaster-1, written self-dialogs | Crowd workers who typed both sides of a conversation | CC BY 4.0 | commit `d92cb6a` (2024-03-19) | `USER` turns in `self-dialogs.json` |
+| OpenAssistant Conversations 2 | Volunteers writing requests to an assistant | Apache-2.0 | revision `179dd21` (2024-01-11) | English `prompter` turns, excluding synthetic or deleted text and turns that failed review |
+| Taskmaster-3 (TicketTalk) self-dialogs | Crowd workers writing both sides of a movie ticket purchase | CC BY 4.0 | commit `d92cb6a` | `user` turns |
+| SODA | GPT-3.5, using commonsense triples | CC BY 4.0 | revision `fdc848a` (2023-01-04) | Every `dialogue` turn in train, valid and test |
 
-Refused on review: anything with a NonCommercial clause, an unclear licence or no licence, and
-anything written by a model but offered as human text. Assistant turns of OASST2 and the ticketing
-agent's turns of Taskmaster-3 are not used.
+I exclude sources with a NonCommercial clause, an unclear license or no license.
+I also exclude model output presented as human writing.
 
 ## Processing
 
-Each utterance is one line. The filter drops empty lines, lines over the length cap, lines with no
-words, phone numbers, lines that are mostly symbols, code or markup, URLs, non-Latin text,
-credential-looking strings and email addresses. Deduplication removes exact duplicates, then
-name-masked template duplicates (the same line with character names swapped, which SODA produces in
-quantity), then near duplicates. Splits are by dialogue or message so that no normalized line appears
-in more than one split. A leak check that masks capitalized words and looks every dev and test line
-of eight or more words up in train finds 0.04% of them.
+Each line holds one turn or message. The filter looks for phone numbers, email addresses,
+URLs and possible credentials. It removes matching lines, but it can't guarantee anonymity.
+It also drops empty or overly long lines, lines without words, code, markup and lines made
+mostly of symbols. It filters for Latin script.
 
-## Counts (v3 build, 2026-10-03)
+I remove exact duplicates first, then lines that differ only in names, then near duplicates.
+I split the text by dialog or message. No normalized line appears in multiple splits.
+With capitalized words masked, 0.04% of dev and test lines with eight or more words match
+a training line.
+
+## Counts
 
 | Split | Lines | Words | Unique words |
 | --- | ---: | ---: | ---: |
@@ -64,32 +67,30 @@ of eight or more words up in train finds 0.04% of them.
 | Taskmaster-3 | 239,439 | 139,762 | 1,493,272 | 136,813 / 1,587 / 1,362 |
 | SODA | 11,333,873 | 7,753,257 | 161,946,405 | 7,598,662 / 76,932 / 77,663 |
 
-Human-written text is 265,491 lines (3.31%) and 2,968,297 words (1.80%) of the corpus. The trainer
-repeats the human-written sources (eight times in the published run, Taskmaster-3 once) and scores
-them as their own columns; the vocabulary ranks words by a mixture that gives the four human sources
-half the weight.
+People wrote 265,491 lines (3.31%) and 2,968,297 words (1.80%).
+I give the four human sources half the weight when ranking words for the vocabulary.
 
-## Known properties and defects
+## Limits
 
-- 98% of the corpus by line is SODA: fluent, clean synthetic dialogue. The human-written sources are
-  the register a keyboard sees and are small.
-- NUS SMS is Singapore English texting from 2003 to 2015, not current American texting, and its
-  senders appear in more than one split, so NUS development and test scores are flattered.
-- Taskmaster-3 is a single task; 38% of its user turns are exact duplicates ("yes", "ok", "thank
-  you") and are removed.
-- The Latin-script filter keys on Unicode names containing "LETTER", which CJK ideographs lack, so
-  635 train lines (0.008%) keep Chinese or mojibake characters, and one mojibake token took a
-  vocabulary slot.
-- The filter removes text that looks sensitive; it does not prove the source text is anonymous.
-  The NUS release's own redaction tags are honoured.
+- SODA supplies 98% of the lines, so most of the dialog is synthetic.
+- NUS SMS mainly reflects Singapore English. Some senders appear in multiple
+  splits, which inflates NUS dev and test scores.
+- Taskmaster-3 covers only movie tickets. I remove exact duplicates such as "yes" and "ok",
+  which account for 38% of the original user turns.
+- The training set contains 635 lines (0.008%) with Chinese characters or garbled text.
+  One garbled token occupies a vocabulary slot.
 
 ## Intended use
 
-Training small on-device next-word and completion models for English messaging. It is not a
-chat or instruction dataset and contains no personal typing logs.
+I built this corpus for small on-device models that predict and complete words in English
+messages. It contains no personal typing logs. It isn't a chat or instruction dataset.
 
 ## Citation and credits
 
-The authors of NUS SMS, Taskmaster, OpenAssistant and SODA do not endorse this work. Cite the
-originals: Chen and Kan (2013) for NUS SMS; Byrne et al. (2019) and (2021) for Taskmaster-1 and
-TicketTalk; Köpf et al. (2023) for OpenAssistant; Kim et al. (2023) for SODA.
+The authors of NUS SMS, Taskmaster, OpenAssistant and SODA do not endorse this work.
+Please cite the original sources.
+
+- NUS SMS by Chen and Kan (2013)
+- Taskmaster-1 and TicketTalk by Byrne et al. (2019) and (2021)
+- OpenAssistant by Köpf et al. (2023)
+- SODA by Kim et al. (2023)
